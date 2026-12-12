@@ -3,6 +3,7 @@
 Run python scripts/render-bitcoin-figures.py from the website repository.
 Only the Python standard library is needed.
 """
+from datetime import date
 from html import escape
 import json
 from pathlib import Path
@@ -11,17 +12,17 @@ from statistics import median
 ROOT = Path(__file__).resolve().parents[1]
 DATA = json.loads((ROOT / "editorial/data/bitcoin-backtest-summary.json").read_text())
 OUT = ROOT / "src/assets"
-PAPER, INK, MUTED, BLUE, TEAL, LINE = (
-    "#fafaf8", "#222724", "#626864", "#324d83", "#477567", "#dedfd9"
+PAPER, INK, MUTED, BLUE, LINE = (
+    "#fafaf8", "#222724", "#626864", "#324d83", "#dedfd9"
 )
 
 
-def chart(name, height, title, desc, items):
+def chart(name, height, title, desc, items, width=540):
     svg = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 {height}" width="690" height="{round(690 * height / 540)}" role="img" aria-labelledby="title desc">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="690" height="{round(690 * height / width)}" role="img" aria-labelledby="title desc">',
         f'<title id="title">{escape(title)}</title>',
         f'<desc id="desc">{escape(desc)}</desc>',
-        f'<rect width="540" height="{height}" fill="{PAPER}"/>',
+        f'<rect width="{width}" height="{height}" fill="{PAPER}"/>',
         '<g font-family="DejaVu Sans, Arial, sans-serif">',
         *items, '</g>', '</svg>', ''
     ]
@@ -39,36 +40,71 @@ def rule(x, y, x2, y2, color=LINE, dashed=False):
     return f'<path d="M{x} {y}L{x2} {y2}" fill="none" stroke="{color}"{dash}/>'
 
 
-def cell(x, y, sign):
-    color = {"+": BLUE, "-": TEAL, "0": "#e9ebe6"}[sign]
+def counted_months(signs):
+    """Recover the six selected months when their signs uniquely determine the set."""
+    losses = [i for i, s in enumerate(signs) if s == "-"]
+    flat = [i for i, s in enumerate(signs) if s == "0"]
+    if len(losses) > 6 or len(losses) + len(flat) < 6:
+        raise ValueError("Monthly amounts are needed to rank gains or losses within this row.")
+    # The selector takes the earliest month first when two amounts are equal.
+    return sorted(losses + flat[:6 - len(losses)])
+
+
+def cell(x, y, sign, counted):
+    fill = BLUE if counted else "#e9ece9"
     mark = {"+": "+", "-": "−", "0": "·"}[sign]
-    return (f'<rect x="{x}" y="{y}" width="18" height="22" rx="2" fill="{color}"/>'
-            + label(x+9, y+16, mark, 16, MUTED if sign == "0" else PAPER, "middle", True))
+    color = PAPER if counted else (INK if sign != "0" else MUTED)
+    return (f'<rect x="{x-8}" y="{y}" width="16" height="21" rx="2" fill="{fill}"/>'
+            + label(x, y+16, mark, 16, color, "middle", True))
+
+
+def amount(value):
+    return (f"{value:+,.2f}" if value else "0.00").replace("-", "−")
 
 
 def monthly():
     rows = DATA["monthly_comparison"]
     assert [r["monthly_signs"].count("+") for r in rows] == [1, 18, 0]
     assert all(len(r["monthly_signs"]) == 24 for r in rows)
-    title = "Which months counted?"
-    marks = [label(16, 25, title, 19, bold=True),
-             label(16, 51, "November 2023 to October 2025", 14, MUTED)]
-    for i, (sign, word) in enumerate([("+", "Gain"), ("-", "Loss"), ("0", "Flat")]):
-        x = 291 + i*82
-        marks.extend([cell(x, 34, sign), label(x+24, 50, word, 14)])
-    marks.append(rule(16, 68, 524, 68))
+    assert [counted_months(r["monthly_signs"]) for r in rows] == [
+        list(range(6)), [2, 10, 15, 20, 22, 23], list(range(6))
+    ]
+    start = date.fromisoformat(DATA["start"])
+    assert start.isoformat() == "2023-11-01" and DATA["end_inclusive"] == "2025-10-31"
+    title = "Why cash tied for first"
+    marks = [label(12, 24, title, 19, bold=True),
+             label(465, 24, "USDT after costs", 14, MUTED, "end"),
+             label(12, 50, "The score averages profit in the six worst months.", 15, MUTED),
+             rule(12, 66, 465, 66),
+             label(12, 89, "Rule", 14, MUTED),
+             label(309, 89, "Net profit", 14, MUTED, "end"),
+             label(465, 89, "Weak-month score", 14, BLUE, "end")]
+    names = ["1 profitable month", "18 profitable months", "Cash"]
     for i, row in enumerate(rows):
-        y = 94 + i*67
-        score = f'{row["weak_month_score_usdt"]:,.2f}'.replace("-", "−")
-        marks.append(label(16, y, row["label"], 15, bold=True))
-        marks.append(label(524, y, f"Score   {score} USDT", 15, BLUE, "end"))
+        y = 116 + i*66
+        selected = counted_months(row["monthly_signs"])
+        marks += [label(12, y, names[i], 15, bold=True),
+                  label(309, y, amount(row["net_usdt"]), 16, INK, "end"),
+                  label(465, y, amount(row["weak_month_score_usdt"]), 16, BLUE, "end", True)]
         for j, sign in enumerate(row["monthly_signs"]):
-            marks.append(cell(16 + j*21 + 3*(j >= 2) + 4*(j >= 14), y+10, sign))
-    marks.extend([rule(16, 276, 524, 276),
-                  label(16, 300, "Each score averages the six worst months after costs.", 14, MUTED)])
-    chart("months", 313, title,
-          "The one-day rule gained only in August 2024. Its score was zero, tied with cash. "
-          "The other rule gained in 18 of 24 months and scored minus 2,665.19 USDT.", marks)
+            marks.append(cell(20 + j*19, y+10, sign, j in selected))
+    for j in (0, 6, 12, 18, 23):
+        x = 20 + j*19
+        year, month = divmod(start.month - 1 + j, 12)
+        tick = date(start.year+year, month+1, 1).strftime("%b ’%y")
+        anchor = {0: "start", 23: "end"}.get(j, "middle")
+        marks += [rule(x, 282, x, 288, MUTED),
+                  label({0: 12, 23: 465}.get(j, x), 304, tick, 14, MUTED, anchor)]
+    marks += [rule(12, 321, 465, 321),
+              f'<rect x="12" y="337" width="16" height="16" rx="2" fill="{BLUE}"/>',
+              label(35, 350, "Counted in score", 14, BLUE, bold=True)]
+    for x, mark, word in [(217, "+", "Gain"), (311, "−", "Loss"), (405, "·", "Flat")]:
+        marks += [label(x, 351, mark, 17, INK, "middle", True), label(x+13, 350, word, 14)]
+    chart("months", 368, title,
+          "Monthly outcomes from November 2023 through October 2025. The one-day rule made "
+          "130.96 USDT in August 2024. Its six worst months were flat, just like cash. "
+          "The rule with 18 profitable months made 24,358.59 USDT overall. Its six losses "
+          "averaged 2,665.19 USDT. Blue marks the six months used in each score.", marks, 477)
 
 
 def training():

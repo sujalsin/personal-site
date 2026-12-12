@@ -34,11 +34,13 @@ One rule earned **130.96 USDT on August 5, 2024**, and broke even on all 730 oth
 
 Another earned **24,358.59 USDT** and had 18 profitable months, the most of any rule I tested. My score ranked it below cash.
 
-![Each row shows 24 monthly outcomes. The one-day rule gained only in August 2024 and tied cash at zero. The rule with 18 profitable months scored minus 2,665.19 USDT.](../../assets/bitcoin-months.svg)
+![The one-day rule earned 130.96 USDT in August 2024 and tied cash with a score of zero. The rule that earned 24,358.59 USDT scored −2,665.19. It lost money in January and September 2024 and in February, July, September and October 2025.](../../assets/bitcoin-months.svg)
 
-*Each square represents one calendar month. The signs show whether the rule gained money, lost money or broke even. The score uses the amounts of the six worst outcomes.*
+*Each square is one month, from November 2023 to October 2025. Blue marks the six months I averaged. When months tied, my code took the earliest ones first.*
 
-Once I laid the months out side by side, I could see what I had done. For the rule that made money in 18 months, I counted only its six losses. For the one-day rule, I counted six zeros.
+The rule that made money in 18 months lost **15,991.14 USDT** across the other six. I divided that loss by six and gave the rule a score of **−2,665.19 USDT**. None of its gains counted.
+
+The one-day rule broke even in 23 months. Any six of those months averaged zero, exactly the same as cash. I could double the gain on August 5 and the score would stay at zero.
 
 To beat cash, a rule needed **at least 19 profitable months out of 24**. Even then, the gains in its worst six months would still have to cover any losses. No formula reached 19.
 

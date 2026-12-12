@@ -3,38 +3,17 @@ import SiteLayout from '../layouts/SiteLayout.astro';
 import { posts, formatDate } from '../lib/posts';
 
 const email = 'sujals2144@gmail.com';
-const work = [
-  {
-    title: 'Miravoice',
-    url: 'https://www.miravoice.com/',
-    detail: 'Founding engineer',
-    text: 'Callers sometimes answered a question only to hear it again. I traced those repeats to how the agent recorded answers, changed how it tracked the conversation, and replayed calls to test the fix.',
-  },
-  {
-    title: 'PatentSphere',
-    url: 'https://github.com/sujalsin/patentsphere',
-    detail: 'Patent research',
-    text: 'I built a tool that searches patent and litigation records and drafts an answer. It checks each citation against the records it retrieved and asks for a revision if a source is missing.',
-  },
-  {
-    title: 'Causal-DiffAug',
-    url: 'https://github.com/sujalsin/causal_scene_graph',
-    detail: 'Graph learning',
-    text: 'I co-developed a graph model and tested which clues it used to classify a graph. We changed unrelated features and checked whether the model still picked out the pattern that determined the label.',
-  },
-];
 ---
 <SiteLayout
   title="Sujal Singh — Engineering & Research"
-  description="I build voice agents at Miravoice and run experiments on language model training, evaluation, and reinforcement learning."
+  description="I’m a Founding Engineer at Miravoice. In my own research, I study how rewards shape what language models learn."
 >
-  <section class="intro" aria-labelledby="name">
+  <section class="intro" id="work" aria-labelledby="name">
     <h1 id="name">Sujal Singh<span aria-hidden="true">.</span></h1>
-    <p>I’m a founding engineer at <a href="https://www.miravoice.com/">Miravoice</a>, where I build voice agents for phone surveys. In my own research, I study what language models learn from the way we score their answers.</p>
+    <p id="work-title">I’m currently a Founding Engineer at <a href="https://www.miravoice.com/">Miravoice</a>. In my own research, I study how rewards shape what language models learn.</p>
     <div class="intro-meta">
       <span>San Francisco Bay Area</span>
       <div class="socials">
-        <a href={'mailto:' + email}>Email</a>
         <a href="https://github.com/sujalsin">GitHub</a>
         <a href="https://www.linkedin.com/in/sujalsin/">LinkedIn</a>
       </div>
@@ -62,32 +41,11 @@ const work = [
     </div>
   </section>
 
-  <section class="home-section" id="work" aria-labelledby="work-title">
-    <h2 id="work-title">Selected work</h2>
-    {work.map(project => (
-      <article class="work-row">
-        <div>
-          <h3>
-            <a href={project.url}>
-              {project.title}
-              <svg aria-hidden="true" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5">
-                <path d="M3 13 13 3M4 3h9v9" />
-              </svg>
-            </a>
-          </h3>
-          <p class="work-detail">{project.detail}</p>
-        </div>
-        <p>{project.text}</p>
-      </article>
-    ))}
-  </section>
-
   <section class="home-section about" id="about" aria-labelledby="about-title">
     <h2 id="about-title">About</h2>
     <div class="about-content">
-      <p>Before working on language models, I helped build a tool at the Buffalo Neuroimaging Analysis Center that classifies MRI scans and organizes them for researchers. We published the <a href="https://doi.org/10.1007/s12021-024-09659-5">study in <em>Neuroinformatics</em></a> in 2024.</p>
       <p>I earned my MS in computer science at Northeastern University and my BS in computer science with a minor in mathematics at the University at Buffalo.</p>
-      <p class="contact">You can reach me at <a href={'mailto:' + email}>{email}</a>.</p>
+      <p><a href={'mailto:' + email}>Say hello</a></p>
     </div>
   </section>
 </SiteLayout>

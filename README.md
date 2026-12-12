@@ -1,6 +1,6 @@
 # Sujal Singh — personal website
 
-The portfolio at https://sujalsingh.me uses Astro and Markdown/MDX. The homepage lists research and writing, selected engineering work, and a short biography.
+The portfolio at https://sujalsingh.me uses Astro and Markdown/MDX. The homepage introduces my current role, lists research and writing, and includes a short biography and contact link.
 
 ## Local development
 

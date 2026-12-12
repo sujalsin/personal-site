@@ -9,7 +9,7 @@ interface Props {
 const { title, description, article = false, draft = false, date } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const home = article ? '/' : '';
-const links = ['Writing', 'Work', 'About'];
+const links = ['Writing', 'About'];
 ---
 <!doctype html>
 <html lang="en">
