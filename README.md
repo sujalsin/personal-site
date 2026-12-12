@@ -1,6 +1,6 @@
 # Sujal Singh — personal website
 
-The portfolio at https://sujalsingh.me, built with Astro and Markdown/MDX. The original design is preserved: light background, serif headings, subtle blue accents, and expandable project details.
+The portfolio at https://sujalsingh.me uses Astro and Markdown/MDX. The homepage lists research and writing, selected engineering work, and a short biography.
 
 ## Local development
 
@@ -47,7 +47,7 @@ For extra domain protection, GitHub account **Settings → Pages → Add a domai
 ## Add a blog post
 
 1. Copy `templates/post.md` into `src/content/posts/your-post-slug.md`.
-2. Fill in the title, description, and quoted `YYYY-MM-DD` date.
+2. Fill in the title, description, and quoted `YYYY-MM-DD` date. The description appears on both the homepage and the article. Optionally add a short `topic` for the homepage.
 3. Write the post with Markdown. Use `.mdx` instead if you need embedded Astro components.
 4. Change `draft: true` to `draft: false` when ready.
 5. Commit and push to `main`. The workflow builds and publishes automatically.
@@ -56,13 +56,14 @@ Posts appear on the homepage, newest first, and at `/writing/your-post-slug/`. `
 
 Put images in `public/images/` and use Markdown like `![Descriptive alt text](/images/result.png)`. Code fences are highlighted. Markdown equations render at build time with KaTeX: use `$x^2$` inline or put `$$` on separate lines around a display equation. Equations include MathML for assistive technology and use locally bundled fonts. For MDX, configure its math plugins separately before using equation syntax.
 
-The first research drafts are at `/writing/fixing-the-grader/` and `/writing/working-through-grpo/` in local development. See `editorial/first-post-review.md` for the outstanding editorial decisions before publication.
+Posts with at least two level-two headings get an “On this page” menu. To shorten a label, map the heading’s generated anchor to a label under `sections` in the frontmatter. The build checks that every mapped anchor exists. See `src/content/posts/bitcoin-backtest.md` for an example.
 
 ## Edit the profile
 
 - `src/pages/index.astro`: homepage/profile content.
 - `public/style.css`: shared site and article styling.
-- `src/layouts/PostLayout.astro`: article layout.
+- `src/layouts/SiteLayout.astro` provides the shared navigation, page metadata and footer.
+- `src/layouts/PostLayout.astro` controls the article layout and section menu.
 - `src/lib/posts.ts`: post discovery, sorting, and draft filtering.
 - `.github/workflows/deploy.yml`: automatic deployment.
 

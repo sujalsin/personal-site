@@ -3,6 +3,15 @@ title: "Why my Bitcoin backtest kept choosing cash"
 description: "I built a score to screen out strategies that made all their money in three months. It gave top marks to one that made all its money in a day."
 date: "2026-12-11"
 draft: false
+topic: "Strategy selection"
+sections:
+  two-rules-made-me-question-the-score: "Two rules, two outcomes"
+  was-i-rewarding-smaller-positions: "Position size"
+  what-was-i-asking-the-model-to-imitate: "Training examples"
+  did-fine-tuning-change-the-outcome: "Fine-tuning"
+  what-if-i-required-both-rules-to-stay-invested: "Daily results"
+  what-i-would-test-next: "Next experiment"
+  how-i-ran-the-experiments: "Data and methods"
 ---
 
 **[Research PDF](/writing/bitcoin-backtest/research-note.pdf) · [Results](#what-if-i-required-both-rules-to-stay-invested) · [Methods](#how-i-ran-the-experiments)**

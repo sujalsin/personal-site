@@ -1,35 +1,42 @@
 ---
 title: "When passing tests becomes the reward"
-description: "How I built an execution-based RL evaluation pipeline, repaired a verifier blind spot, and measured whether the repair improved training."
+description: "Replacing eight tests caught all 38 false passes I found. Across 12 training runs, the better grader didn’t reliably produce a better coding model."
 date: "2026-10-02"
 draft: false
+topic: "Verifier-RL"
+sections:
+  make-the-reward-mismatch-inspectable: "The booking task"
+  turn-a-pilot-into-a-controlled-comparison: "Experimental design"
+  what-the-model-learns-from-the-verifier: "The reward signal"
+  trace-full-reward-back-to-the-failing-behavior: "Failure cases"
+  build-recovery-around-the-identity-of-an-observation: "Execution and recovery"
+  evaluate-the-learned-policy-separately: "Training results"
+  look-beyond-a-single-definition-of-improvement: "Partial credit"
+  diagnose-the-update-not-just-the-loss-chart: "Zero loss and gradients"
+  what-this-experiment-establishesand-what-comes-next: "What I learned"
+  recorded-setup: "Training setup"
+  reproduce-the-published-numbers: "Reproduce the results"
 ---
 
 **[Code](https://github.com/sujalsin/verifier-rl/tree/c698e7970f0e57729cd9c5142ee63002b1036fc8) · [Research report](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/docs/booking_replication_analysis.md) · [Reproduce the numbers](#reproduce-the-published-numbers)**
 
-I wanted to understand what happens when the tests used to train a coding model leave out part of the specification.
+One booking ends at 10 and the next starts at 10. A single room is enough. A program that counts both bookings at that instant asks for two rooms. When I removed the tests for that boundary, both the correct program and the one with the bug could get a perfect score.
 
-A test suite can be useful without being complete. But once its score becomes a reinforcement-learning reward, every omission becomes part of the feedback the model learns from. A program can receive full reward while implementing the wrong behavior. Repairing that omission raises a second question: does a better grader produce a better trained policy?
+That mattered because I was using the fraction of tests passed as the reward for a coding model. If I fixed the tests, would the model learn to handle the boundary correctly?
 
-I built an execution-based training and evaluation pipeline around Qwen2.5-Coder-1.5B-Instruct and ran twelve GRPO training jobs: three verifiers across four paired seeds. My work covered the task and test suites, reward integration, sandbox execution and recovery, experiment orchestration, and offline analysis. TRL supplied the GRPO trainer; Modal supplied the cloud compute and sandbox primitives.
+I built **Verifier-RL** to answer that question. I trained Qwen2.5-Coder-1.5B-Instruct with three versions of the grader and four paired random seeds, for 12 runs in total. I used TRL for GRPO training and Modal for compute and sandboxed execution.
 
-Three results organize the story:
+I checked the repair in two ways. First, I ran all three graders on the same 2,048 saved outputs. The repaired grader rejected every one of the 38 incorrect outputs that had slipped through. It still accepted all 440 outputs that passed my separate 192-case audit.
 
-- **A measurable grader repair.** Replacing eight tests rejected all 38 observed false acceptances across 2,048 evaluation draws, while retaining all 440 draws that passed a 192-case development audit.
-- **A separate test of learning.** The four-seed comparison did not establish better training outcomes. Inspecting all false acceptances exposed a second failure mechanism, and the full evaluation changed the picture suggested by a shorter sample.
-- **A traceable execution system.** Fault-injection checks verified recovery without repeating completed candidate executions. A controlled benchmark measured 2.75× grading throughput, and a full-state restart control matched the next fresh training rollout.
-
-The distinction between the first two results is visible below. Improving how a grader classifies saved programs is one claim; improving the policy trained with that grader requires its own evidence.
+Then I checked what each trained model could do. On average, **22.07%** of final outputs passed the full audit after training with the repaired grader, compared with **25.39%** for the weak grader. With four paired seeds, the experiment left the effect on learning unresolved.
 
 ![Two comparisons. On the same 2,048 evaluation draws, reference and repaired graders accepted zero audit-failing draws, while the weak grader accepted 38; all accepted 440 audit-passing draws. At the final training checkpoint, mean audit full-pass rates were 23.44 percent for reference, 25.39 percent for weak, and 22.07 percent for repaired, with four paired training seeds.](../../assets/booking-study-results.svg)
 
-*Top: all three graders applied to the same saved outputs. Bottom: policies trained with each grader; gray lines connect the four paired seeds and diamonds mark condition means. Each policy contributes 128 final draws. These are descriptive measurements; the paired comparison and uncertainty appear in the [training results](#evaluate-the-learned-policy-separately).*
-
-The [failure investigation](#trace-full-reward-back-to-the-failing-behavior), [execution and recovery design](#build-recovery-around-the-identity-of-an-observation), and [training results](#evaluate-the-learned-policy-separately) can each be read on their own. The story starts with the reward mismatch.
+*The top panel compares graders on identical outputs. The bottom panel compares trained models. Gray lines connect runs with the same seed. Diamonds mark the means. Each run contributed 128 final samples.*
 
 ## Make the reward mismatch inspectable
 
-The task was to implement a booking-capacity function:
+I asked the model to implement this booking-capacity function.
 
 ```python
 def required_capacity(bookings: list[list[int]]) -> int:
@@ -241,15 +248,11 @@ This distinction mattered operationally: objective value, current gradient, opti
 
 ## What this experiment establishes—and what comes next
 
-The project produced an audited verifier intervention, a source-backed taxonomy of its observed failures, and a completed paired training comparison. The execution system supported fault-tested persistence recovery, full-state training resume, and offline validation of the evaluation population.
+I could fix every wrong acceptance I had observed by changing eight tests. The learning question stayed open. A grader can reject an incorrect program at the threshold for full credit and still give it nearly the same partial reward as a correct program.
 
-The empirical result is precise: replacing eight tests corrected every observed full-score false acceptance while retaining every observed audit-passing draw. The training comparison remained unresolved, and the follow-up analyses identified specific ways acceptance decisions, partial rewards, and complete program success can disagree.
+These runs covered one booking task, one 1.5B model, four seeds and 24 updates per run. The audit contained 192 development cases. Passing those cases doesn’t establish correctness on every input, and the failures I saw don’t establish that the model deliberately exploited the grader.
 
-The scope is one booking task, one 1.5B model, four training seeds, and 24 updates per run. The 192-case audit is an existing development suite, so its full-pass metric is a finite behavioral check. The findings establish neither universal verifier reliability nor intentional exploitation by the model.
-
-A useful follow-up would separate two interventions: adding endpoint coverage and improving the ordering of partially correct programs. I would specify those comparisons before collecting outcomes, use a fresh audit, and budget additional independent seeds and enough evaluation draws to measure rare endpoint errors. That would test which property of the reward matters for learning, rather than treating the repaired verifier as a single undifferentiated change.
-
-What I take forward is a way to investigate a reward failure end to end: construct a precise mismatch, trace it to executable behavior, intervene on the verifier, preserve observations through system failures, and measure the learned policy independently. The result is an experiment whose conclusions can be followed all the way back to the code and evidence that produced them.
+Next I’d run two separate experiments. One would vary which shared endpoints the tests cover. The other would change how the grader ranks partially correct programs. I’d use a fresh audit and more independent seeds, with enough samples to measure rare endpoint errors.
 
 ## Recorded setup
 
@@ -292,7 +295,7 @@ The script verifies the score table's checksum and the fixed population of 2,048
 
 This reproduces the arithmetic from published saved scores. The [methods appendix](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/docs/booking_verifier_blog_methods.md) describes the additional archive checks and the boundary between portable analysis and full private-bundle validation. Model and optimizer checkpoints are outside this source checkout.
 
-For an implementation review, these are the main entry points:
+Each question below links to the code or data I used to answer it.
 
 | Question | Source |
 | --- | --- |

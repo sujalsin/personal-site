@@ -1,21 +1,32 @@
 ---
 title: "Attention Residuals against the clock"
-description: "Training two small language models from scratch led me from a mixed result to a memory investigation, a faster mixer, and a fresh comparison."
+description: "I cut training time per token by 16.5% and tested whether a model could learn more in the same 20 minutes."
 date: "2026-10-09"
 draft: false
+topic: "Model architecture"
+sections:
+  why-i-trained-the-models-from-scratch: "Training from scratch"
+  what-changes-inside-the-residual-stream: "Residual connections"
+  first-make-the-comparison-worth-running: "Experimental controls"
+  freeze-two-ways-of-measuring-progress: "Time and token budgets"
+  the-original-result-depended-on-which-axis-i-used: "Original results"
+  why-this-sent-me-back-to-the-implementation: "Why I profiled the model"
+  the-cost-was-hiding-in-the-mixer-intermediates: "Memory costs"
+  the-rewrite-still-had-to-earn-my-trust: "Checking the rewrite"
+  ask-the-learning-question-again-with-fresh-controls: "Follow-up results"
+  what-i-would-carry-into-the-next-experiment: "What I learned"
+  experiment-details-and-saved-evidence: "Setup and evidence"
 ---
 
-**[Experiment notebook](https://colab.research.google.com/drive/1cxxps-0qZ8KPiem91ptMx38u-jvnQUYF) · [Attention Residuals paper](https://arxiv.org/abs/2603.15031v1) · [Results](#the-original-result-depended-on-which-axis-i-used)**
+**[Notebook](https://github.com/sujalsin/attention-residuals-study/blob/main/llm_workbook.ipynb) · [Paper](https://arxiv.org/abs/2603.15031v1) · [Results](#the-original-result-depended-on-which-axis-i-used)**
 
-I wanted to understand whether a Transformer could learn more effectively by choosing which earlier layers to read from. The Attention Residuals paper gave me a concrete way to test that idea: replace the usual accumulation of layer outputs with a learned, content-dependent mixture.
+Which model learns more in twenty minutes on the same GPU? I trained two small language models from scratch. One was a standard GPT. The other used Attention Residuals, which let each layer choose how much to read from earlier layers.
 
-That led to the question I could investigate on a Colab GPU: **would better access to earlier representations improve a language model within a fixed training-time budget?**
+At **40.96 million tokens**, the Attention Residuals model had lower validation loss in all three paired runs. But each token took about **70% longer** to process. When I stopped the clock at twenty minutes, the standard GPT had seen more data and won two of the three comparisons.
 
-I implemented a standard GPT and a Full Attention Residuals variant, trained both from random weights, and compared them across three paired seeds. The first result split in two. Attention Residuals achieved lower validation loss at the **40.96M-token milestone** in every pair, but took about **70% more training time per token**. After twenty measured training minutes, its advantage was inconsistent.
+That sent me back to the code. I found that the part of the model that mixed earlier layers was saving large tensors for the backward pass. Rewriting the computation cut time per token by **16.5%** relative to my first implementation.
 
-The investigation led into the tensors my mixer was saving for backward. An algebraic rewrite reduced time per token by **16.5% relative to my original implementation**. In a separate exploratory comparison with fresh baselines, the rewritten version then achieved lower fixed-time validation loss in all three pairs, by **0.0141 nats/token on average**.
-
-The interesting part was connecting those observations: what the architecture learned, what its implementation cost, and how the cost changed the answer to the original question.
+I trained fresh models and repeated the comparison. At twenty minutes the rewritten model had lower validation loss in all three pairs, by **0.0141 nats per token** on average. I had reused the seeds and data, so this gave me a reason to test the change on fresh data.
 
 ## Why I trained the models from scratch
 
@@ -77,8 +88,8 @@ I fixed three paired seeds (2027, 2028, and 2029) and two endpoints before train
 
 | Endpoint | What it asks |
 | --- | --- |
-| **Primary: 1,200 measured training seconds** | Which model reaches lower validation loss within the time budget? |
-| **Secondary: exactly 40.96M processed tokens** | Which model learns better from the same sampled token prefix? |
+| **1,200 seconds of training** (primary) | Which model reaches lower validation loss within the time budget? |
+| **40.96M tokens** (secondary) | Which model learns better from the same sampled token prefix? |
 
 Both models used batch four, context length 512, FP32, AdamW, and a constant learning rate of `3e-4`. I alternated which architecture ran first between pairs. With three pairs, that order was only partially balanced.
 
@@ -163,23 +174,25 @@ Subtracting that starting allocation was useful bookkeeping, but could not estab
 
 ## Ask the learning question again, with fresh controls
 
-Faster updates made a new experiment worthwhile: could the rewritten implementation now turn its token-level advantage into lower loss within the same time budget?
+The rewrite made each update faster. Would AttnRes still have lower loss if I gave both models the same amount of time?
 
-I froze a separate six-run plan: three fresh baselines paired with three factored AttnRes models. It kept the data, dimensions, optimizer, precision, learning rate, paired seeds, run order, 1,200-second budget, and 40.96M-token milestone. The original baseline runs remained historical results; they were not reused as controls.
+I paired three fresh baselines with three rewritten AttnRes models. Before training, I fixed the data, dimensions, optimizer, precision, learning rate, paired seeds, run order, 1,200-second budget, and 40.96M-token milestone to match the first experiment.
 
 The queue's memory check also caught 17.25 MiB of retained BLAS workspace after the first baseline. I recorded and applied workspace cleanup between model invocations, preserved the completed baseline, and checked zero allocator bytes before every run. All six training runs completed uninterrupted.
 
-| Paired seed | Fresh baseline validation | Rewritten AttnRes validation | Difference at 1,200 seconds |
+I measured validation loss in nats per token after 1,200 seconds. For each seed, I subtracted the fresh baseline’s loss from the rewritten model’s loss. A negative difference favors AttnRes.
+
+| Seed | Baseline | AttnRes | Difference |
 | --- | ---: | ---: | ---: |
 | 2027 | 5.070846 | 5.048497 | −0.022349 |
 | 2028 | 5.084349 | 5.068566 | −0.015783 |
 | 2029 | 5.063196 | 5.059056 | −0.004140 |
-| **Mean difference** | | | **−0.014091** |
-| Sample SD of differences | | | 0.009222 |
+| **Mean** | | | **−0.014091** |
+| SD | | | 0.009222 |
 
-This time, AttnRes finished with lower validation loss in **all three pairs**. The mean difference corresponds to about **1.4% lower perplexity**, using the geometric mean of the paired perplexity ratios. The equal-token advantage also remained: **−0.059008 nats/token on average**.
+This time, AttnRes finished with lower validation loss in **all three pairs**. The last two rows summarize the mean and sample standard deviation of the paired differences. The mean corresponds to about **1.4% lower perplexity**, using the geometric mean of the paired perplexity ratios. At equal token counts, AttnRes still led by **0.059008 nats per token on average**.
 
-The rewritten model processed about **104.9M tokens per run**, while its fresh baseline processed 149.9M. Its remaining cost was measurable:
+The rewritten model still used more memory and processed fewer tokens in the same time. It saw about **104.9M tokens per run** compared with 149.9M for the fresh baseline.
 
 | Follow-up measurement | Fresh baseline | Rewritten AttnRes |
 | --- | ---: | ---: |
@@ -193,11 +206,9 @@ This is **exploratory validation evidence**. I reused data and seeds after inspe
 
 ## What I would carry into the next experiment
 
-Training from scratch made it possible to follow the question all the way from residual mixing to learning curves and backward storage. A tiny parameter change altered runtime enough to change what the same training budget could buy. Profiling identified an avoidable cost; the rewrite produced the predicted storage reduction; fresh paired training then showed a modest, consistent validation improvement in the observed runs.
+If I had compared the models only at the same token count, I would have missed how much the mixer cost. If I had stopped after the first timed run, I would have missed how much of that cost I could remove.
 
-The remaining questions are concrete. I would reserve new evaluation data, use new paired seeds, and test whether the result persists with longer training. A separate comparison could measure Block AttnRes, while batch size, mixed precision, and compilation would test how much the cost depends on this execution setup. Changing those factors together would make the next result harder to interpret, so each needs a defined comparison.
-
-For this experiment, I can say where the original implementation spent extra memory, which computation I changed, how much faster it became, and what happened when I trained fresh models with it. That is a more useful answer to the starting question than either the first encouraging token-level result or the first disappointing time-budget result on its own.
+I’d test the rewritten mixer on new paired seeds and a new held-out dataset, then extend the training budget. I’d test Block Attention Residuals, mixed precision, compilation and batch size separately so I could tell which change affected the result.
 
 ## Experiment details and saved evidence
 
@@ -215,6 +226,10 @@ For this experiment, I can say where the original implementation spent extra mem
 
 Three seeds and one shallow, short-training configuration do not establish a general architecture ranking. The study did not tune hyperparameters separately for the two models, measure convergence, or isolate the causes of the original seed variation.
 
-The [Colab notebook](https://colab.research.google.com/drive/1cxxps-0qZ8KPiem91ptMx38u-jvnQUYF) contains the implementation, frozen plans, and saved outputs. Useful entry points are the [main paired results](https://colab.research.google.com/drive/1cxxps-0qZ8KPiem91ptMx38u-jvnQUYF#scrollTo=L8h23LE1h60T), [original held-out test](https://colab.research.google.com/drive/1cxxps-0qZ8KPiem91ptMx38u-jvnQUYF#scrollTo=Az_J42u0BO_C), [profiler and storage inventory](https://colab.research.google.com/drive/1cxxps-0qZ8KPiem91ptMx38u-jvnQUYF#scrollTo=prYTwYZ_Z9Hu), [rewrite and numerical audit](https://colab.research.google.com/drive/1cxxps-0qZ8KPiem91ptMx38u-jvnQUYF#scrollTo=gVDlIrBEFRS6), and [follow-up queue and results](https://colab.research.google.com/drive/1cxxps-0qZ8KPiem91ptMx38u-jvnQUYF#scrollTo=kNnzQLZYaVbT).
+The [public repository](https://github.com/sujalsin/attention-residuals-study) contains the implementation, saved measurements and [workbook](https://github.com/sujalsin/attention-residuals-study/blob/main/llm_workbook.ipynb). You can also [open the workbook in Colab](https://colab.research.google.com/github/sujalsin/attention-residuals-study/blob/main/llm_workbook.ipynb).
 
-Tables and the figure reproduce saved output measurements; they are not a fresh training run or an independent audit of the remote checkpoints. Differences use the saved unrounded values, so subtracting displayed losses can differ in the final decimal place. The website source includes the figure's data and plotting script.
+- **Original experiment.** Compare the [paired runs](https://github.com/sujalsin/attention-residuals-study/tree/main/results/main_100m_fp32_1200s_v1) with the [held-out test results](https://github.com/sujalsin/attention-residuals-study/blob/main/results/main_100m_fp32_1200s_v1/analysis/final_test/reported_comparison.json).
+- **Implementation.** The [diagnostic notes](https://github.com/sujalsin/attention-residuals-study/blob/main/docs/diagnostics.md) cover the memory investigation and numerical checks. The [performance measurements](https://github.com/sujalsin/attention-residuals-study/blob/main/results/factored_mixer_performance_20261009T012913_827721Z/reported_summary.json) record the timing comparison.
+- **Follow-up.** The [six fresh runs](https://github.com/sujalsin/attention-residuals-study/tree/main/results/factored_100m_fp32_1200s_v1) compare the rewritten mixer with its paired baselines.
+
+I generated the tables and figure from [saved measurements](https://github.com/sujalsin/personal-site/blob/main/editorial/data/attention-residuals-summary.json). I used unrounded values for the differences, so the last decimal can differ from a subtraction of the displayed values. I didn’t rerun training or independently audit the remote checkpoints for this write-up.

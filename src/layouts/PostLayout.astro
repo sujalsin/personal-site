@@ -1,40 +1,64 @@
 ---
+import SiteLayout from './SiteLayout.astro';
 import { formatDate } from '../lib/posts';
 import 'katex/dist/katex.min.css';
-const { title, description, date, draft = false } = Astro.props;
-const canonical = new URL(Astro.url.pathname, Astro.site);
+const { title, description, date, draft, contents } = Astro.props;
 ---
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#fafaf8" />
-    <title>{title} — Sujal Singh</title>
-    <meta name="description" content={description} />
-    {draft && <meta name="robots" content="noindex, nofollow" />}
-    <meta property="og:title" content={`${title} — Sujal Singh`} />
-    <meta property="og:description" content={description} />
-    <meta property="og:type" content="article" />
-    <meta property="og:url" content={canonical} />
-    <link rel="canonical" href={canonical} />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23283f72'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Georgia,serif' font-size='46' fill='white'%3Es%3C/text%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="/style.css" />
-  </head>
-  <body>
-    <a class="skip" href="#main">Skip to content</a>
-    <div class="site-shell">
-      <header class="header">
-        <a class="wordmark" href="/" aria-label="Sujal Singh, home">sujal<span aria-hidden="true">.</span></a>
-        <nav aria-label="Main navigation"><a href="/#work">Work</a><a href="/#writing">Writing</a><a href="/#about">About</a></nav>
-      </header>
-      <main id="main" class="article">
-        <a class="back-link" href="/#writing">All writing</a>
-        {draft && <p class="draft-notice">Draft · visible in local development only</p>}
-        <header class="article-heading"><time datetime={date}>{formatDate(date)}</time><h1>{title}</h1><p>{description}</p></header>
-        <article class="prose"><slot /></article>
-      </main>
-      <footer><span>© {new Date().getFullYear()} Sujal Singh</span><a href="/#writing">All writing</a></footer>
-    </div>
-  </body>
-</html>
+<SiteLayout title={title + ' — Sujal Singh'} {description} {date} {draft} article>
+  <div class="reading-layout">
+    <header class="article-heading">
+      <div class="byline">
+        <a class="back-link" href="/#writing"><span aria-hidden="true">←</span> All writing</a>
+        <time datetime={date}>{formatDate(date)}</time>
+      </div>
+      {draft && <p class="draft-notice">Draft · visible in local development only</p>}
+      <h1>{title}</h1>
+      <p>{description}</p>
+    </header>
+    {contents.length > 1 && (
+      <aside class="contents">
+        <details id="contents">
+          <summary>On this page</summary>
+          <nav aria-label="Article sections">
+            {contents.map(({ slug, text }: { slug: string; text: string }) =>
+              <a href={'#' + slug}>{text}</a>
+            )}
+          </nav>
+        </details>
+      </aside>
+    )}
+    <article class="prose" aria-label={title}><slot /></article>
+  </div>
+</SiteLayout>
+
+<script>
+  const menu = document.querySelector<HTMLDetailsElement>('#contents');
+  if (menu) {
+    const wide = window.matchMedia('(min-width: 1000px)');
+    const resize = () => { menu.open = wide.matches; };
+    resize();
+    wide.addEventListener('change', resize);
+    const links = [...menu.querySelectorAll<HTMLAnchorElement>('nav a')];
+    const sections = links.map(link => document.getElementById(link.hash.slice(1)));
+    menu.addEventListener('click', (event) => {
+      if (!wide.matches && event.target instanceof Element && event.target.closest('a')) {
+        menu.open = false;
+      }
+    });
+    let current = -1;
+    function markSection() {
+      const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      const next = atEnd ? sections.length - 1 : sections.findLastIndex(section =>
+        section && section.getBoundingClientRect().top <= window.innerHeight * .25
+      );
+      if (current !== next) {
+        links[current]?.removeAttribute('aria-current');
+        links[next]?.setAttribute('aria-current', 'location');
+        current = next;
+      }
+    }
+    markSection();
+    window.addEventListener('scroll', markSection, { passive: true });
+    window.addEventListener('resize', markSection);
+  }
+</script>

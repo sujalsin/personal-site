@@ -1,27 +1,39 @@
 ---
 title: "Working through GRPO"
-description: "From four scored answers to a policy update: my notes on group-relative advantages, clipping, and a loss that can be zero while learning continues."
+description: "How can a training loss of zero still change a model’s weights? I work through one update with four sample rewards."
 date: "2026-10-02"
 draft: false
+topic: "Reinforcement learning"
+sections:
+  start-with-a-group-of-answers: "A group of four answers"
+  where-the-gradient-comes-from: "The gradient"
+  why-compare-two-policies: "Comparing two policies"
+  putting-the-terms-together: "The objective"
+  how-can-the-loss-be-zero-while-the-gradient-is-not: "Zero loss"
+  equal-rewards-are-a-different-case: "Equal rewards"
+  the-question-i-return-to: "Lessons for training"
+  reading-alongside-this-note: "Further reading"
 ---
 
-In my [booking-capacity experiment](/writing/fixing-the-grader/), the training loop sampled four programs, ran tests, and used their scores to update a language model.
+**[Booking study](/writing/fixing-the-grader/) · [DeepSeekMath](https://arxiv.org/abs/2402.03300) · [Zero-loss example](#how-can-the-loss-be-zero-while-the-gradient-is-not)**
 
-I wanted to understand what happened between those test scores and the weight update. What does it mean to compare answers within a group? How does a nondifferentiable Python test produce a gradient? And why could the logged loss be zero while the model's parameters were changing?
+In my booking experiment, the model wrote four Python programs at a time. I ran each program against a test suite and gave it a score. The training loop used those scores to update the model.
 
-This is my working explanation of outcome-supervised GRPO, with a small numerical example. The paper to start with is [DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models](https://arxiv.org/abs/2402.03300), especially section 4.1. It introduced Group Relative Policy Optimization as a PPO variant that uses group scores to estimate a baseline without training a separate critic.
+I wanted to understand how that worked. A test either passes or fails. Which part of the computation can I actually differentiate? And why did I sometimes see a loss near zero while the model’s parameters kept changing?
+
+I’ll follow four example scores through one update of **Group Relative Policy Optimization (GRPO)**. The key idea is that each answer gets compared with the other answers to the same prompt. That gives us a baseline without training a separate critic.
 
 ## Start with a group of answers
 
 Let $q$ be a prompt. A behavior policy, $\pi_{\mathrm{old}}$, generates $G$ completions. In the booking experiment, $G=4$ and each completion contains a candidate Python program.
 
-The verifier assigns one reward to each completion. For this illustrative group, suppose the rewards are:
+Suppose the verifier gives the four completions these rewards.
 
 $$
 (R_1,R_2,R_3,R_4)=(0,0.5,0.5,1).
 $$
 
-These are toy scores, not a saved training group. Their mean is $0.5$. For easy arithmetic, use the population standard deviation here:
+I chose these scores to keep the arithmetic simple. Their mean is $0.5$. For this example, I use the population standard deviation.
 
 $$
 \sigma_R=\sqrt{\frac{(0-0.5)^2+0+0+(1-0.5)^2}{4}}
@@ -173,17 +185,13 @@ This is a plausible explanation consistent with the saved diagnostics, not a ten
 
 ## The question I return to
 
-GRPO turns relative rewards into an update signal. In the booking experiment, that makes the composition of the test suite part of the learning problem.
+To interpret a loss of zero, I’d start with a group of completions. Did the reward put the better programs ahead of the worse ones? How much did the scores differ? Then I’d check the gradients and the optimizer state.
 
-The weak suite could give full reward to the wrong endpoint behavior. The repaired suite removed every observed full-score false acceptance. But the four-seed comparison did not establish better final training outcomes. A better acceptance decision on saved programs and a better learning trajectory are separate empirical claims.
-
-That is the connection I want to keep in mind while reading the equations: the advantage is only as meaningful as the comparison the reward function creates. Whether a proposed change improves the model still needs an experiment.
-
-Return to [When passing tests becomes the reward](/writing/fixing-the-grader/) for the complete study story, setup, results, and links to the implementation.
+In the [booking study](/writing/fixing-the-grader/), a program could mishandle two bookings that shared an endpoint and still earn full credit. I repaired that omission. The four-seed experiment left open whether the new scores helped the model learn.
 
 ## Reading alongside this note
 
-- [DeepSeekMath, section 4.1](https://arxiv.org/html/2402.03300v3#S4.SS1): the original GRPO formulation and outcome/process supervision distinction.
-- [Proximal Policy Optimization Algorithms](https://arxiv.org/abs/1707.06347): the clipped surrogate behind this part of the objective.
-- [TRL 0.28.0 GRPOTrainer](https://huggingface.co/docs/trl/v0.28.0/grpo_trainer): the implementation documentation corresponding to the recorded experiment.
-- [PyTorch 2.8 AdamW](https://docs.pytorch.org/docs/2.8/generated/torch.optim.AdamW.html): optimizer state and update equations.
+- [DeepSeekMath, section 4.1](https://arxiv.org/html/2402.03300v3#S4.SS1) introduces GRPO and compares feedback on a whole answer with feedback on individual steps.
+- [Proximal Policy Optimization Algorithms](https://arxiv.org/abs/1707.06347) explains why the objective uses clipping.
+- [TRL 0.28.0 GRPOTrainer](https://huggingface.co/docs/trl/v0.28.0/grpo_trainer) documents the training options for the version I used.
+- [PyTorch 2.8 AdamW](https://docs.pytorch.org/docs/2.8/generated/torch.optim.AdamW.html) shows how the optimizer carries momentum between updates.

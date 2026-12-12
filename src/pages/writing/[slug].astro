@@ -8,6 +8,6 @@ export function getStaticPaths() {
 const { post } = Astro.props;
 const { Content } = post;
 ---
-<PostLayout {...post.frontmatter}>
+<PostLayout {...post.frontmatter} contents={post.contents}>
   <Content />
 </PostLayout>

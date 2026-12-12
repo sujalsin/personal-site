@@ -1,0 +1,51 @@
+---
+interface Props {
+  title: string;
+  description: string;
+  article?: boolean;
+  draft?: boolean;
+  date?: string;
+}
+const { title, description, article = false, draft = false, date } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const home = article ? '/' : '';
+const links = ['Writing', 'Work', 'About'];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#fafaf8" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {draft && <meta name="robots" content="noindex, nofollow" />}
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content={article ? 'article' : 'website'} />
+    <meta property="og:url" content={canonical} />
+    {article && date && <meta property="article:published_time" content={date} />}
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23283f72'/%3E%3Ctext x='32' y='45' text-anchor='middle' font-family='Georgia,serif' font-size='46' fill='white'%3Es%3C/text%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body id="home">
+    <a class="skip" href="#main">Skip to content</a>
+    <div class:list={['site-shell', { 'article-shell': article }]}>
+      <header class="header">
+        <a class="wordmark" href={article ? '/' : '#home'} aria-label="Sujal Singh, home">sujal<span aria-hidden="true">.</span></a>
+        <nav aria-label="Main navigation">
+          {links.map(label => <a href={home + '#' + label.toLowerCase()}>{label}</a>)}
+        </nav>
+      </header>
+      <main id="main" tabindex="-1">
+        <slot />
+      </main>
+      <footer class="site-footer">
+        <span>© {new Date().getFullYear()} Sujal Singh</span>
+        {article && <a href="/#writing">All writing</a>}
+        <a href="#home">Back to top <span aria-hidden="true">↑</span></a>
+      </footer>
+    </div>
+  </body>
+</html>
