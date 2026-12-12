@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "source": "Selected results from my BTC/USDT simulations. All profits are net of modeled trading costs. The figures use saved observations and do not require training or trading.",
+  "market": "Binance BTC/USDT spot",
+  "start": "2023-11-01",
+  "end_inclusive": "2025-10-31",
+  "starting_capital_usdt": 100000,
+  "counts": {
+    "formulas": 240,
+    "profitable": 117,
+    "negative": 108,
+    "flat": 15,
+    "profitable_before_and_outside_best_90_days": 104,
+    "distinct_daily_histories": 184,
+    "profitable_distinct": 92,
+    "profitable_distinct_before_and_outside_best_90_days": 79
+  },
+  "monthly_signs_key": "One character per calendar month, in chronological order. + is positive, - is negative, 0 is flat.",
+  "monthly_comparison": [
+    {
+      "label": "One profitable day",
+      "monthly_signs": "000000000+00000000000000",
+      "net_usdt": 130.96,
+      "weak_month_score_usdt": 0.0,
+      "net_outside_best_90_days_usdt": 0
+    },
+    {
+      "label": "18 profitable months",
+      "monthly_signs": "++-+++++++-++++-++++-+--",
+      "net_usdt": 24358.59,
+      "weak_month_score_usdt": -2665.19,
+      "net_outside_best_90_days_usdt": 10993.53
+    },
+    {
+      "label": "Cash",
+      "monthly_signs": "000000000000000000000000",
+      "net_usdt": 0.0,
+      "weak_month_score_usdt": 0.0,
+      "net_outside_best_90_days_usdt": 0
+    }
+  ],
+  "training": {
+    "prompts": 78,
+    "single_choice": 35,
+    "same_choice_among_multiple": 13,
+    "different_choices": 30,
+    "units": "Each pair gives mean hourly bitcoin holdings in USDT for two edits to the same starting rule, rounded to cents.",
+    "columns": [
+      "total_profit_choice",
+      "weak_month_choice"
+    ],
+    "different_choice_pairs": [
+      [13057.15, 9478.96],
+      [36791.85, 35061.55],
+      [36859.3, 24376.35],
+      [63671.63, 59619.47],
+      [73449.84, 61128.73],
+      [75789.31, 18460.18],
+      [83788.93, 76526.0],
+      [83796.31, 62545.59],
+      [86772.79, 61001.93],
+      [89905.44, 0.0],
+      [112912.07, 10959.7],
+      [120633.9, 65230.68],
+      [141250.2, 132702.96],
+      [142058.81, 104245.12],
+      [142107.03, 123447.42],
+      [181704.91, 2.12],
+      [188412.34, 141243.98],
+      [217303.37, 34993.3],
+      [229530.89, 488.14],
+      [229530.89, 1371.76],
+      [229530.89, 8278.26],
+      [229530.89, 14896.07],
+      [229530.89, 27592.96],
+      [229530.89, 37909.78],
+      [229530.89, 56320.0],
+      [229530.89, 110691.97],
+      [229530.89, 128935.7],
+      [229530.89, 144222.75],
+      [229530.89, 205138.87],
+      [229530.89, 221031.71]
+    ]
+  },
+  "daily_replay": {
+    "start": "2024-11-01",
+    "end_inclusive": "2025-10-31",
+    "units": "USDT, each value rounded independently",
+    "columns": [
+      "net",
+      "above_benchmark",
+      "above_benchmark_outside_best_90_days"
+    ],
+    "benchmark_50_percent": [
+      28355.05,
+      0,
+      0
+    ],
+    "total_profit_choice": [
+      27138.12,
+      -1216.93,
+      -1664.44
+    ],
+    "weak_month_choice": [
+      28361.71,
+      6.65,
+      -1.47
+    ]
+  }
+}

@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 520" width="690" height="664" role="img" aria-labelledby="title desc">
+<title id="title">When the two scores chose different edits</title>
+<desc id="desc">Each dot compares two edits to the same formula. All 30 lie below the equal-holdings line. The weak-month choice held less bitcoin in each comparison.</desc>
+<rect width="540" height="520" fill="#fafaf8"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<text x="16" y="26" text-anchor="start" font-size="19" fill="#222724" font-weight="700">When the two scores chose different edits</text>
+<text x="16" y="52" text-anchor="start" font-size="15" fill="#626864" font-weight="400">Average bitcoin holdings in thousands of USDT</text>
+<path d="M97 77L97 453" fill="none" stroke="#dedfd9"/>
+<path d="M97 453L473 453" fill="none" stroke="#dedfd9"/>
+<text x="97" y="475" text-anchor="middle" font-size="14" fill="#626864" font-weight="400">0</text>
+<text x="85" y="458" text-anchor="end" font-size="14" fill="#626864" font-weight="400">0</text>
+<path d="M177 77L177 453" fill="none" stroke="#dedfd9"/>
+<path d="M97 373L473 373" fill="none" stroke="#dedfd9"/>
+<text x="177" y="475" text-anchor="middle" font-size="14" fill="#626864" font-weight="400">50</text>
+<text x="85" y="378" text-anchor="end" font-size="14" fill="#626864" font-weight="400">50</text>
+<path d="M257 77L257 453" fill="none" stroke="#dedfd9"/>
+<path d="M97 293L473 293" fill="none" stroke="#dedfd9"/>
+<text x="257" y="475" text-anchor="middle" font-size="14" fill="#626864" font-weight="400">100</text>
+<text x="85" y="298" text-anchor="end" font-size="14" fill="#626864" font-weight="400">100</text>
+<path d="M337 77L337 453" fill="none" stroke="#dedfd9"/>
+<path d="M97 213L473 213" fill="none" stroke="#dedfd9"/>
+<text x="337" y="475" text-anchor="middle" font-size="14" fill="#626864" font-weight="400">150</text>
+<text x="85" y="218" text-anchor="end" font-size="14" fill="#626864" font-weight="400">150</text>
+<path d="M417 77L417 453" fill="none" stroke="#dedfd9"/>
+<path d="M97 133L473 133" fill="none" stroke="#dedfd9"/>
+<text x="417" y="475" text-anchor="middle" font-size="14" fill="#626864" font-weight="400">200</text>
+<text x="85" y="138" text-anchor="end" font-size="14" fill="#626864" font-weight="400">200</text>
+<path d="M97 453L473 77" fill="none" stroke="#626864" stroke-dasharray="5 4"/>
+<text x="218" y="315" text-anchor="middle" font-size="15" fill="#626864" font-weight="400" transform="rotate(-45 218 315)">Equal holdings</text>
+<text x="285" y="505" text-anchor="middle" font-size="16" fill="#222724" font-weight="700">Edit chosen by total profit</text>
+<text x="29" y="265" text-anchor="middle" font-size="16" fill="#222724" font-weight="700" transform="rotate(-90 29 265)">Edit chosen by weak months</text>
+<circle cx="117.891" cy="437.834" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="155.867" cy="396.902" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="155.975" cy="413.998" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="198.875" cy="357.609" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="214.520" cy="355.194" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="218.263" cy="423.464" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="231.062" cy="330.558" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="231.074" cy="352.927" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="235.836" cy="355.397" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="240.849" cy="453.000" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="277.659" cy="435.464" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="290.014" cy="348.631" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="323.000" cy="240.675" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="324.294" cy="286.208" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="324.371" cy="255.484" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="387.728" cy="452.997" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="398.460" cy="227.010" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="444.685" cy="397.011" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="464.249" cy="452.219" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="464.249" cy="450.805" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="464.249" cy="439.755" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="464.249" cy="429.166" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="464.249" cy="408.851" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="464.249" cy="392.344" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="464.249" cy="362.888" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="464.249" cy="275.893" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="464.249" cy="246.703" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="464.249" cy="222.244" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="464.249" cy="124.778" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+<circle cx="464.249" cy="99.349" r="4.6" fill="#324d83" fill-opacity=".78" stroke="#fafaf8" stroke-width=".8"/>
+</g>
+</svg>
