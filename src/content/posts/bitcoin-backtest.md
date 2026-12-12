@@ -14,7 +14,7 @@ sections:
   how-i-ran-the-experiments: "Data and methods"
 ---
 
-**[Research PDF](/writing/bitcoin-backtest/research-note.pdf) · [Results](#what-if-i-required-both-rules-to-stay-invested) · [Methods](#how-i-ran-the-experiments)**
+**[Data on GitHub](https://github.com/sujalsin/personal-site/blob/main/editorial/data/bitcoin-backtest-summary.json) · [Results](#what-if-i-required-both-rules-to-stay-invested) · [Methods](#how-i-ran-the-experiments)**
 
 One chart in [Event Horizon Labs’ research note](https://www.ehl.markets/posts/noisy.html) stayed with me. In [Figure 9](https://arxiv.org/html/2605.23007v1#S5.F9) of the [MadEvolve paper](https://arxiv.org/abs/2605.23007), the strategy with the highest Sharpe ratio on unseen data earned almost all its test profit in about three months.
 
