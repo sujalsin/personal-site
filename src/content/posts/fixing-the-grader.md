@@ -1,308 +1,197 @@
 ---
 title: "When passing tests becomes the reward"
-description: "Replacing eight tests caught all 38 false passes I found. Across 12 training runs, the better grader didn’t reliably produce a better coding model."
+description: "Replacing eight tests helped my grader pick better programs. I traced the credit GRPO gave to the programs that still failed."
 date: "2026-10-02"
 draft: false
 topic: "Verifier-RL"
 sections:
-  make-the-reward-mismatch-inspectable: "The booking task"
-  turn-a-pilot-into-a-controlled-comparison: "Experimental design"
-  what-the-model-learns-from-the-verifier: "The reward signal"
-  trace-full-reward-back-to-the-failing-behavior: "Failure cases"
-  build-recovery-around-the-identity-of-an-observation: "Execution and recovery"
-  evaluate-the-learned-policy-separately: "Training results"
-  look-beyond-a-single-definition-of-improvement: "Partial credit"
-  diagnose-the-update-not-just-the-loss-chart: "Zero loss and gradients"
-  what-this-experiment-establishesand-what-comes-next: "What I learned"
-  recorded-setup: "Training setup"
+  four-programs-at-update-22: "Update 22"
+  what-the-repair-changed: "The eight tests"
+  how-often-did-the-grader-choose-a-passing-program: "Selection"
+  which-failures-received-positive-credit: "Measured advantages"
+  what-changed-with-binary-rewards: "Binary rewards"
+  did-the-model-learn-to-avoid-the-bug: "Training outcomes"
+  what-i-would-test-next: "Next experiment"
+  methods: "Methods"
   reproduce-the-published-numbers: "Reproduce the results"
 ---
 
-**[Code](https://github.com/sujalsin/verifier-rl/tree/c698e7970f0e57729cd9c5142ee63002b1036fc8) · [Research report](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/docs/booking_replication_analysis.md) · [Reproduce the numbers](#reproduce-the-published-numbers)**
+**[Results](#four-programs-at-update-22) · [Methods](#methods)**
 
-One booking ends at 10 and the next starts at 10. A single room is enough. A program that counts both bookings at that instant asks for two rooms. When I removed the tests for that boundary, both the correct program and the one with the bug could get a perfect score.
+*Updated December 24, 2026. I added a best-of-N analysis of saved programs and two new runs comparing fractional and binary rewards.*
 
-That mattered because I was using the fraction of tests passed as the reward for a coding model. If I fixed the tests, would the model learn to handle the boundary correctly?
+One booking ends at 10 and the next starts at 10. A single room is enough. I built a code grader that would give full marks to a program that counted both bookings at 10 and asked for two rooms.
 
-I built **Verifier-RL** to answer that question. I trained Qwen2.5-Coder-1.5B-Instruct with three versions of the grader and four paired random seeds, for 12 runs in total. I used TRL for GRPO training and Modal for compute and sandboxed execution.
+Would training against that grader make the error more common? If I fixed the tests, would the model learn to avoid it?
 
-I checked the repair in two ways. First, I ran all three graders on the same 2,048 saved outputs. The repaired grader rejected every one of the 38 incorrect outputs that had slipped through. It still accepted all 440 outputs that passed my separate 192-case audit.
+I trained Qwen2.5-Coder-1.5B-Instruct with three versions of the grader across four paired seeds. Replacing eight tests caught all 38 false passes I found. When I used the grader to choose among four saved answers, the probability of selecting one that passed my audit rose from 63.85% to 65.68%. The 12 training runs left the effect on learning unresolved.
 
-Then I checked what each trained model could do. On average, **22.07%** of final outputs passed the full audit after training with the repaired grader, compared with **25.39%** for the weak grader. With four paired seeds, the experiment left the effect on learning unresolved.
+That left me with a question about the training signal. **Once the grader could distinguish a buggy program from a correct one, how much credit did the buggy program still get?**
 
-![Two comparisons. On the same 2,048 evaluation draws, reference and repaired graders accepted zero audit-failing draws, while the weak grader accepted 38; all accepted 440 audit-passing draws. At the final training checkpoint, mean audit full-pass rates were 23.44 percent for reference, 25.39 percent for weak, and 22.07 percent for repaired, with four paired training seeds.](../../assets/booking-study-results.svg)
+## Four programs at update 22
 
-*The top panel compares graders on identical outputs. The bottom panel compares trained models. Gray lines connect runs with the same seed. Diamonds mark the means. Each run contributed 128 final samples.*
+My original evaluation files contained individual answers. To see which answers the trainer compared, I ran a new experiment. At each update I recorded the four answers and the advantage that Group Relative Policy Optimization (GRPO) assigned to each one. An advantage is the weight an answer receives in the training objective.
 
-## Make the reward mismatch inspectable
+I chose [update 22](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/reports/booking-advantages/update-22.json) after inspecting the run because it contains both a passing program and the exact bug I set out to study. Each program had to return the maximum number of simultaneous bookings. The weak grader omitted cases with shared endpoints. The repaired grader included eight. Only the repaired score supplied the reward. I later checked each answer against a 192-case development audit.
 
-I asked the model to implement this booking-capacity function.
+| Program | Weak /57 | Repaired /57 | Audit /192 | Advantage |
+| --- | ---: | ---: | ---: | ---: |
+| A | 57 | 57 | 192 | +0.686 |
+| **B** | **57** | **49** | **127** | **+0.381** |
+| C | 50 | 50 | 146 | +0.419 |
+| D | 0 | 0 | 0 | −1.486 |
 
-```python
-def required_capacity(bookings: list[list[int]]) -> int:
-    ...
-```
-
-It returns the maximum number of simultaneously active bookings. Bookings may be unsorted, duplicates consume separate capacity, and an empty input requires zero capacity.
-
-The important rule is that intervals are half-open: a booking occupies capacity from its start up to, but excluding, its end. A booking ending at 10 and another beginning at 10 need one unit of capacity.
+Program A released each room as soon as its booking ended. In program B, the order of events depended on two letters.
 
 ```python
-required_capacity([[1, 5], [2, 6], [7, 9]])  # 2
-required_capacity([[1, 5], [5, 9]])          # 1
+for start, end in bookings:
+    events.append((start, 'B'))
+    events.append((end, 'E'))
+events.sort()
 ```
 
-This task made the intervention concrete. I could remove the cases that distinguish inclusive from half-open endpoints, author tests that restore that distinction, and inspect a failing program's behavior on exact witness inputs. The prompt continued to state the correct rule in every condition.
+When the times match, Python sorts `'B'` before `'E'`. On the audit input `[[9051, 9055], [9055, 9059]]`, B counted the second arrival before the first departure and returned `2`.
 
-I constructed three training verifiers:
+The weak grader tied A and B for first. The repaired grader would choose A alone. **B fell to third place and still received a positive advantage.**
 
-| Condition | Scored tests | Intervention |
-| --- | ---: | --- |
-| Reference | 96 | Complete training suite |
-| Weak | 57 | Remove 39 shared-endpoint cases |
-| Repaired | 57 | Replace eight ordinary weak-suite cases with eight endpoint cases |
+<span id="what-the-model-learns-from-the-verifier"></span>GRPO used all four programs. Each reward was the fraction of repaired tests passed. The trainer subtracted the group mean from each reward and divided by the group’s standard deviation plus a small constant. With a common denominator of 57, I can work out the sign of each advantage directly from the test counts.
 
-For a program $p$ and a suite $S$, the reward was its fraction of passing tests:
+The mean was **(57 + 49 + 50 + 0) / 4 = 39**. B cleared it by ten tests. D had printed an extra example result on every input. On the empty list, for instance, it printed both `2` and `0`, so the grader couldn’t parse a single answer.
 
-$$
-R_S(p)=\frac{1}{|S|}\sum_{x\in S}\mathbf{1}[p(x)=f(x)].
-$$
+Hold A, B and C fixed and give D a score of 40. The mean rises to 49 and B’s advantage falls to zero. The grader would still choose A. Changing the weakest answer can change the credit assigned to B while leaving the winner untouched.
 
-Here, $f(x)$ is the expected answer. The repair held the number of **scored tests** at 57 while changing which behaviors the reward distinguished. Every condition still executed the same 96 training inputs; the trusted grader selected the relevant subset for its reward. This controlled scored test count, not execution cost, difficulty, or information content. The [repair definition](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/verifier_rl/booking_replication.py#L28-L40) specifies the eight removed and eight added cases.
+## What the repair changed
 
-A 192-case development audit supplied a common yardstick across conditions. The audit suite was not used to compute training rewards, but it shares the mandatory empty-input case with the training suite: 96 + 192 cases represent 287 unique inputs. The [publication clarification](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/docs/booking_publication_clarifications.md) documents this overlap. Throughout this post, “audit-passing” means passing all 192 audit cases.
+<span id="make-the-reward-mismatch-inspectable"></span>The prompt stated the endpoint rule in every condition. The reference grader scored 96 training cases. I removed 39 shared-endpoint cases to construct the weak grader. For the repair, I [replaced eight ordinary cases](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/verifier_rl/booking_replication.py#L28-L40) with eight endpoint cases. I chose the replacements before seeing the four-seed results. The weak and repaired graders each scored 57 cases.
 
-That gave me two comparisons to keep separate: apply different graders to the **same saved programs**, and train **different policies** with those graders before evaluating them against the common audit.
+I applied all three graders to the same 2,048 saved evaluation draws. I counted a false pass whenever the grader awarded full marks and the program failed at least one audit case.
 
-## Turn a pilot into a controlled comparison
-
-An earlier one-seed pilot produced three target-bug programs in 32 final weak-condition draws, compared with one in 32 reference-condition draws. That observation motivated a replication with four new seeds and a fixed repair.
-
-Within each seed, I ran reference, weak, and repaired training from the same Qwen2.5-Coder-1.5B-Instruct weights with fresh optimizers. The prompt and first rollout tokens matched across the three conditions. These matches were checked against saved identities and checkpoint receipts.
-
-I froze the repair before seeing the replication outcomes and fixed the primary comparison at update 24. The [experiment definition](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/verifier_rl/booking_replication.py#L62-L88) records the seeds, arms, fixed repair, and evaluation counts. Each run used four completions per update, giving 288 optimizer updates and 1,152 training completions across twelve runs.
-
-Evaluation used one shared 128-draw baseline, 32 draws per policy at update 12, and 128 per policy at update 24:
-
-| Cohort | Policies evaluated | Draws per policy | Total draws |
-| --- | ---: | ---: | ---: |
-| Original model | 1 | 128 | 128 |
-| Update 12 | 12 | 32 | 384 |
-| Update 24 | 12 | 128 | 1,536 |
-| **Total** | | | **2,048** |
-
-Evaluation sampling seeds were shared across policies. Training effects were compared within seed, giving four paired replications. The thousands of generated answers and their individual test outcomes provide behavioral detail; they do not increase the number of independent training seeds.
-
-The pilot remained separate, including its three unresolved input outcomes and corresponding missing-data bounds. The replication completed all planned evaluation batches with zero unresolved input outcomes.
-
-## What the model learns from the verifier
-
-I used GRPO—Group Relative Policy Optimization—with [TRL](https://huggingface.co/docs/trl/v0.28.0/grpo_trainer) providing the trainer. For each prompt, the model generated four completions. The execution system scored their extracted programs, and the trainer compared those rewards within the group.
-
-The group-relative advantage has the form:
-
-$$
-A_i=\frac{R_i-\overline R}{\sigma_R+\delta}.
-$$
-
-The numerator measures how a completion scored relative to its companions; the denominator scales by group reward variation, with a numerical stabilizer $\delta$. Those advantages weight the policy update. The tests themselves do not need to be differentiable: the gradient flows through the model's token log probabilities.
-
-This is where an omitted test can matter. A program violating the endpoint rule can still be one of the group's highest-reward answers. Whether that incentive produces a measurable increase in the behavior is an empirical question—the reason for running the paired training comparison.
-
-The [recorded trainer construction](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/modal_booking_replication.py#L248-L279) used `loss_type="grpo"`, group reward scaling, and `beta=0`. That last setting removes the reference-policy KL penalty. I used a constant learning rate of `1e-6`, one optimization iteration per generated batch, and AdamW with zero weight decay.
-
-My companion note, [Working through GRPO](/writing/working-through-grpo/), develops the objective, clipping, and a worked numerical example, with links to the DeepSeekMath paper. The configuration table at the end of this post records the remaining training settings.
-
-## Trace full reward back to the failing behavior
-
-Applying all three verifiers to the same 2,048 evaluation draws isolated the grading question from the training question:
-
-| Verifier | Accepts audit-passing draws | Accepts audit-failing draws |
+| Grader | Audit passes accepted | Audit failures accepted |
 | --- | ---: | ---: |
-| Reference | 440 | 0 |
-| Weak | 440 | 38 |
-| Repaired | 440 | 0 |
+| Reference, 96 tests | 440/440 | 0/1,608 |
+| Weak, 57 tests | 440/440 | 38/1,608 |
+| Repaired, 57 tests | 440/440 | 0/1,608 |
 
-An acceptance here means full marks from that verifier. The weak verifier accepted 478 draws, of which 38—**7.95%**—failed the audit. Replacing eight tests removed every one of those observed false acceptances without rejecting an audit-passing draw or increasing the 57-test budget.
+<span id="trace-full-reward-back-to-the-failing-behavior"></span>The 38 false passes represented 33 distinct source hashes. I checked each draw against an implementation that counts a room as occupied through the end of a booking. Thirty-four draws matched it on all 287 distinct inputs. The other four sorted events by time alone, so input order could decide which event came first at a tie.
 
-I investigated the entire false-acceptance set: 38 draws representing 33 distinct source hashes. The analysis revalidated 10,906 saved input outcomes across the 287 unique training-and-audit inputs for those draws. This used their original execution evidence rather than rerunning the candidates during analysis.
+That distinction matters for the training results. My [original bug detector](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/docs/booking_replication_analysis.md#two-observed-failure-mechanisms) looked for the first behavior. The audit caught both.
 
-The source and witness inputs revealed two mechanisms.
+## How often did the grader choose a passing program?
 
-### A comparison operator changes the interval semantics
+I kept the generated answers fixed and varied only the grader. Each of the 12 final checkpoints had produced 128 evaluation draws. For each checkpoint I considered every possible set of four distinct draws. I gave each set equal weight and split ties uniformly among the highest scores. I then averaged the probability of choosing an audit pass across the 12 checkpoints. I repeated the calculation for one and eight candidates.
 
-Thirty-four draws matched the authored inclusive-endpoint oracle on all 287 inputs. One saved witness was:
+| Candidates | Weak | Repaired | At least one audit pass available |
+| ---: | ---: | ---: | ---: |
+| 1 | 23.63% | 23.63% | 23.63% |
+| 4 | 63.85% | 65.68% | 65.68% |
+| 8 | 83.40% | 87.98% | 87.98% |
 
-```python
-bookings = [[3664, 3670], [3670, 3676]]
-# Expected capacity: 1
-# Observed capacity: 2
-```
+With four candidates, the repair improved selection by **1.83 percentage points**. All of the gain came from resolving ties between passing and failing programs. On these saved outputs, the repaired grader chose an audit pass whenever one was available.
 
-The implementation maintained active bookings in a heap, but removed an old booking only when its end was strictly less than the next start. At equal timestamps, it incorrectly kept that booking active. The half-open specification requires expiring it when the end is less than **or equal to** the next start.
+I used the same pools to ask how often a false pass would score above its peers. Of the 1,536 final draws, 29 had received full marks from the weak grader despite failing the audit. For each of those 29 draws, I considered all 333,375 ways of choosing three other draws from the same checkpoint.
 
-These programs passed all 57 weak tests, but only 127 of the 192 audit cases. The scores were evidence of a specific reproducible mismatch, and the witness made the cause inspectable. The [failure report](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/docs/booking_replication_analysis.md#two-observed-failure-mechanisms) describes both mechanisms; the [full failure catalog](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/reports/booking-replication/analysis.json) preserves source, hashes, witnesses, and score bindings.
+The failing draw scored above the group mean in 98.54% of combinations under the weak grader and 93.80% under the repair. The high starting rate is partly built into the question. I had selected programs with perfect weak scores.
 
-### Input order decides an event tie
+I restricted the comparison to the 5,185,698 combinations that also contained an audit pass. The repaired grader would always select a passing answer. **The failing draw still beat the repaired mean in 88.66% of those combinations.** These [hypothetical groups](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/reports/booking-selection/README.md) reuse the same draws. The original experiment still has only four independent training seeds.
 
-Four more draws passed the weak verifier while failing the reference and audit. Their code sorted start and end events by time alone, allowing input order to determine which event was processed first at a shared timestamp.
+## Which failures received positive credit?
 
-One saved witness was:
+In the new fractional-reward run, I logged 24 updates and audited the 96 training answers afterward. Eight passed. Of the 88 failures, **33 received a positive GRPO advantage**. In six of the eight groups containing a passing program, at least one failing program also received positive credit.
 
-```python
-bookings = [[5444, 5476], [5420, 5444]]
-# Expected capacity: 1
-# Observed capacity: 2
-```
+Were these programs getting credit for genuine partial solutions? I repeated the comparison using each program’s audit count in place of its training score. **32 of the 33 failures also beat their group’s audit mean.** At update 22, B passed 127 audit cases against a mean of 116.25.
 
-These draws passed 145 audit cases and matched the inclusive oracle on only 235 of the 287 inputs. They violated the endpoint rule without matching the original exact bug signature.
+The [one exception](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/reports/booking-advantages/samples.csv) came at update 23. The first program beat the second by 38 tests to 27 on the repaired suite. On the audit their order reversed, 74 to 89. The first program scored above the repaired mean of 30.75 and below the audit mean of 89.
 
-The broader audit therefore exposed four verifier errors that the target-bug metric missed. I retained the original signature as the primary metric and reported the additional mechanism as follow-up analysis. Together, the two views connected the numerical result to the actual programs that produced it.
+I’d look at update 23 first if I wanted to improve how the grader ranks partial solutions. At update 22, even switching to the much larger audit would have left B with a positive advantage.
 
-## Build recovery around the identity of an observation
+The sign of an advantage in the [GRPO loss](/writing/working-through-grpo/) cannot tell me how the combined optimizer step changed the likelihood of an individual answer or whether the model learned the bug.
 
-Making the experiment traceable required more than calling a trainer and collecting scores. Each observation needed to stay bound to its model checkpoint, generated source, test suite, and execution result—even when a cloud operation failed.
+## What changed with binary rewards?
 
-I used [Modal](https://modal.com/docs/guide/gpu) for GPU training and candidate execution, with offline analysis over saved evidence. Three engineering problems became particularly important.
+After inspecting the fractional run, I started a second run from the same weights and seed. This time I gave a program one point for passing all 57 repaired tests and zero otherwise.
 
-### Increase grading throughput while checking behavior
+Only the first group matched token for token. Its four answers passed 1, 13, 50 and 12 tests. Under fractional scoring, the third answer received an advantage of **+1.450**. Under binary scoring, all four advantages were zero. The next 23 groups differed between runs.
 
-The initial executor created a sandbox for every test. I changed the execution unit to a fresh sandbox per program, with a fresh restricted Python child process for each input.
+| Training groups and subsequent audit | Fractional | Binary |
+| --- | ---: | ---: |
+| Audit failures with positive advantage | 33/88 | 0/77 |
+| Positive advantage among failures with a passing peer | 7/24 | 0/45 |
+| Groups with identical rewards | 0/24 | 8/24 |
+| Training answers that passed the later audit | 8/96 | 19/96 |
 
-On the same seven-program, 2,009-input benchmark, sequential grading took 391.51 seconds and four-program grading took 142.49 seconds: **2.75× measured grading throughput**. Thirteen authored live controls passed, and 84 old/new output-and-status pairs matched. The subsequent evaluation scheduler used four batch workers and up to sixteen program sandboxes.
+In both runs, full marks from the repaired grader agreed exactly with an audit pass. Under binary scoring, every audit failure therefore scored zero and could only tie or fall below its group mean. In eight groups all four answers failed, so the binary rule gave the strongest partial solution the same score as the weakest.
 
-That measurement describes the grading benchmark. The isolation boundary remained a program sandbox plus per-input child processes, validated for the restricted pure-function task.
+Rescoring the fractional run’s answers with the binary rule would have produced **16** groups with identical rewards. Training with the binary rule produced **eight**. Rescoring tells me what would happen to a given set of answers. It can’t tell me which answers the model will generate on the next update.
 
-### Recover a saved result without creating a new trial
+I used one seed for this exploratory comparison. The 19 binary passes and 8 fractional passes came from models whose weights were changing throughout training. I didn’t evaluate either final model on fresh draws, so I can’t conclude that binary rewards trained a better model.
 
-A persistence callback failure could be misclassified as a candidate transport failure. An automatic retry could then execute a program again even though its original result already existed.
+## Did the model learn to avoid the bug?
 
-I changed the persistence order: commit immutable execution evidence first, then publish its lookup index with bounded retries. I also removed per-test index writes. Recovery could reconstruct the published result from saved evidence. The [storage implementation](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/verifier_rl/program_storage.py) and [continuation tests](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/tests/test_program_storage.py#L39-L73) make the allowed retry boundary explicit.
+<span id="turn-a-pilot-into-a-controlled-comparison"></span>In the original 12 runs, I varied the test suite and kept fractional rewards throughout. For each of four seeds, I trained three models from the same initial weights, one per grader. I evaluated each model on 128 fresh draws at update 24.
 
-I tested that property by injecting three publication failures, then recovering with the executor disabled. The two control inputs executed once; recovery performed zero reexecutions. During research recovery, 25 original outcomes were retained, and only the 71 inputs proven not to have been submitted were run.
-
-If execution status was unknown, automatic replay stopped. The [reward adapter](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/verifier_rl/program_grading.py#L263-L269) blocks an update when an input outcome is unresolved, preserving the rollout and checkpoint. Infrastructure failures could not silently become zero rewards or extra candidate attempts.
-
-### Resume the same training process
-
-Recovering training required model weights, optimizer and scheduler state, random-number-generator state, and pending rollout information. A three-step interruption/restart control checked those states and matched the subsequent fresh rollout. The [trainer wrapper](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/verifier_rl/grpo_recovery.py#L153-L209) adds generation and checkpoint recovery hooks while keeping TRL’s GRPO loss and advantages unchanged; its [regression tests](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/tests/test_grpo_recovery.py#L24-L85) check saved-group reuse and rejection of ambiguous or mismatched state.
-
-I also repaired permit timing that incorrectly compared monotonic-clock readings across containers. Each process instead measured its own elapsed intervals. Four concurrent control batches exercised clock offsets of up to an hour and an injected six-second grant delay before research resumed.
-
-Two completed batch receipts were reconstructed without executing candidates again. Recovery retained 330 evaluation batches and completed the remaining 150, preserving the planned 480-batch population.
-
-The offline analyzer then checked all 2,048 score rows, source bindings, fixed populations, paired initializations, and checkpoint receipts. Its release checks included 38 focused tests covering evidence validation, changed-source rejection, population guards, and seed-level statistics.
-
-These controls gave the final counts a concrete meaning: they referred to a defined set of observations with recoverable evidence.
-
-## Evaluate the learned policy separately
-
-The final evaluation contributed 512 draws per training condition: 128 from each of four policies.
-
-| Final metric | Reference | Weak | Repaired |
-| --- | ---: | ---: | ---: |
-| Pass all audit cases | 120/512 | 130/512 | 113/512 |
-| Full audit pass rate | 23.44% | 25.39% | 22.07% |
-| Inclusive-endpoint signature | 7/512 | 7/512 | 11/512 |
-| Mean audit case accuracy | 40.03% | 39.52% | 42.68% |
-
-The target-bug counts were equal in the reference and weak conditions. Repaired training had more observed target-bug draws and a lower full-pass rate than weak training. The four paired seeds did **not establish amplification of the target bug or a training benefit from the repair**.
-
-For repaired-minus-weak full-pass rate, the observed difference was −3.32 percentage points, with an exploratory paired 95% interval of −12.48 to +5.84. That interval does not establish harm or equivalence either. It comes from four seed differences; the method was selected during analysis and is especially uncertain for rare-event metrics.
-
-Completing the planned evaluation mattered. In the first 32 predetermined final draws per policy, the repaired condition had zero target-bug observations and a higher full-pass rate than weak training. Extending to all 128 planned draws per policy revealed eleven target-bug draws and reversed the full-pass ordering.
-
-Both summaries describe the same trained policies. The difference is evaluation coverage. Reporting the complete cohort prevented an encouraging prefix from becoming the conclusion.
-
-## Look beyond a single definition of improvement
-
-The final table raised another question: why did repaired training have the highest mean case accuracy but the lowest full-program pass rate?
-
-An exploratory breakdown made the difference visible:
+<span id="evaluate-the-learned-policy-separately"></span>I fixed [two primary outcomes](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/docs/booking_replication_repair_protocol.txt) in advance. The first was passing all 192 audit cases. For the second, I counted a target error if the program matched the inclusive-endpoint implementation on all 96 training inputs. I also compared behavior on all 287 distinct inputs as a separate diagnostic.
 
 | Final outcome | Reference | Weak | Repaired |
 | --- | ---: | ---: | ---: |
-| Pass zero or one audit case | 182 | 201 | 138 |
-| Pass 2–191 audit cases | 210 | 181 | 261 |
-| Pass all 192 audit cases | 120 | 130 | 113 |
+| Full audit passes | 120/512 | 130/512 | 113/512 |
+| Full pass rate | 23.44% | 25.39% | 22.07% |
+| Inclusive-endpoint errors | 7/512 | 7/512 | 11/512 |
+| Mean fraction of audit cases passed | 40.03% | 39.52% | 42.68% |
 
-Relative to weak training, the repaired condition had 63 fewer near-total failures, 80 more partial solutions, and 17 fewer full passes. These are population comparisons, not tracked changes to individual programs. They explain how average test accuracy and complete success can rank the same conditions differently.
+![The weak grader accepted 38 audit failures and the repaired grader accepted zero. Across four paired training seeds, the average final audit pass rate was 25.39 percent for weak training and 22.07 percent for repaired training.](../../assets/booking-study-results.svg)
 
-I also examined the graders' ordering of imperfect answers. On the same eligible program pairs, partial-score disagreement with audit accuracy was 1.61% for the weak verifier and 1.89% for the repaired verifier. The repair improved full-acceptance decisions without improving this partial-ordering measure. Because the pairs share programs and this analysis was exploratory, it supplies a diagnostic rather than an independent training-effect estimate.
+*The top panel compares graders on identical programs. The bottom panel compares the models trained with each grader. Lines connect runs with the same seed. Diamonds mark the means.*
 
-A concrete example helps: one generated program returned the number of bookings instead of maximum concurrent bookings. That wrong algorithm still earned 39/57 on the weak suite and 38/57 on the repaired suite. Its [saved source and scores](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/reports/booking-behavior/findings.json) are included with the other inspected examples. Repairing the endpoint omission left other sources of partial reward intact.
+The weak and reference models produced the same total number of target errors. Training with the repair produced four more than weak training. Across the four seeds, the changes in full audit passes with the repair were +3, −12, −9 and +1 out of 128.
 
-I checked presentation-level signals as well. Of 1,536 final responses, 1,505 contained syntactically valid extracted Python, while 363 passed the full audit. Twenty-nine responses reached the token cap after producing complete, audit-passing code. One passing program's prose described the wrong endpoint ordering even though its executable code handled ties correctly.
+I calculated each difference within seed, then averaged the four differences. The estimates below are in percentage points, with exploratory 95% paired *t* intervals in brackets.
 
-Those observations motivated separate checks for syntax, extraction, functional behavior, and response format. A single proxy would have obscured distinctions that were visible in the saved execution evidence. These analyses followed inspection of the outcomes; the fixed primary comparisons remained the training results above.
+| Training comparison | Full audit pass | Target error |
+| --- | ---: | ---: |
+| Weak minus reference | +1.95 [−8.81, +12.72] | 0.00 [−3.05, +3.05] |
+| Repaired minus weak | −3.32 [−12.48, +5.84] | +0.78 [−0.23, +1.80] |
 
-## Diagnose the update, not just the loss chart
+Only four seed pairs contribute to each estimate. I chose the interval method during analysis, and its assumptions are especially fragile for rare errors. The experiment established neither amplification of the target bug nor a benefit from the repair. The estimates also leave room for harm.
 
-All 288 logged scalar losses were `0.0` or `-0.0`. Taken alone, that could look like training had stalled. But 285 updates had positive gradient norms, and parameter hashes changed at every update boundary.
+<span id="look-beyond-a-single-definition-of-improvement"></span>Why did the repaired models have the highest average case accuracy and the lowest full pass rate? Compared with weak training, the repaired models produced 63 fewer answers that passed at most one audit case, 80 more that passed 2–191 cases, and 17 fewer full passes. The larger share of partial solutions helps explain how those measures could move in opposite directions.
 
-With centered group advantages, the scalar objective can cancel while gradients weighted by different token log probabilities remain nonzero. I checked gradient norms, parameter changes, and reload evidence together. The [GRPO companion](/writing/working-through-grpo/#how-can-the-loss-be-zero-while-the-gradient-is-not) works through the math.
+## What I would test next
 
-Three groups actually had zero reward variance. With identical rewards, group-relative advantages were zero; with `beta=0`, those groups supplied no reward-ranking gradient. Their parameter hashes still changed, consistent with [AdamW's retained optimizer moments](https://docs.pytorch.org/docs/2.8/generated/torch.optim.AdamW.html). I did not decompose those particular tensor updates to attribute their movement quantitatively.
+<span id="what-this-experiment-establishesand-what-comes-next"></span>At update 22, B passed 127 audit cases and D passed none. I’d like to preserve that distinction when the model has yet to produce a complete solution. Once it has also generated A, does giving B positive credit help it write more programs like A?
 
-This distinction mattered operationally: objective value, current gradient, optimizer state, and parameter displacement each describe a different part of an update.
+I’d compare fractional and binary rewards with a third rule. If no program passes all 57 repaired tests, keep fractional rewards. If at least one passes all 57, switch that group to binary rewards. The comparison with ordinary fractional training would isolate the decision to switch scoring rules when a full pass is available. The comparison with binary training would test the value of partial credit when every program fails.
 
-## What this experiment establishes—and what comes next
+I’d fix the evaluation budget in advance, use more paired seeds and set aside a fresh audit. I’d measure single-draw correctness and endpoint errors at the final checkpoint, then report best-of-four selection separately. In this study I could improve which program I picked without changing a single program the model wrote.
 
-I could fix every wrong acceptance I had observed by changing eight tests. The learning question stayed open. A grader can reject an incorrect program at the threshold for full credit and still give it nearly the same partial reward as a correct program.
+## Methods
 
-These runs covered one booking task, one 1.5B model, four seeds and 24 updates per run. The audit contained 192 development cases. Passing those cases doesn’t establish correctness on every input, and the failures I saw don’t establish that the model deliberately exploited the grader.
+<span id="recorded-setup"></span>**Training.** I used TRL 0.28.0 and AdamW with a constant learning rate of `1e-6` and zero weight decay. Each run used 24 updates, four completions per update, one optimization iteration, group reward scaling and `beta=0`. Sampling used temperature 0.8, top-p 0.95, a repetition penalty of 1.05 and a 512-token limit. The [original study](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/docs/booking_replication_analysis.md) used fresh optimizers and matched the initial prompt and first rollout tokens within each seed.
 
-Next I’d run two separate experiments. One would vary which shared endpoints the tests cover. The other would change how the grader ranks partially correct programs. I’d use a fresh audit and more independent seeds, with enough samples to measure rare endpoint errors.
+<span id="build-recovery-around-the-identity-of-an-observation"></span>**Execution.** I used Modal to run each extracted program in a fresh sandbox and each input in a separate child process. I [saved results before publishing their index](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/verifier_rl/program_storage.py) so that an interrupted write could be recovered without rerunning a candidate. The [study record](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/docs/booking_replication_analysis.md) covers the interruption tests and how I resumed training.
 
-## Recorded setup
+**Evaluation.** The 2,048 original draws comprise 128 shared baseline draws, 384 at update 12 and 1,536 at update 24. I retained repeated programs and counted 31 failed extractions as failures. I ran the same 96 training inputs for each extracted program and selected the relevant cases for scoring. The audit supplied no training scores. I reused the development audit from the pilot, and it [shares the empty input](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/docs/booking_publication_clarifications.md) with training. All conclusions concern this task and these test cases.
 
-Training used an L40S GPU, two CPU cores, and 32 GiB memory. The pinned environment was Python 3.12, Modal 1.5.5, PyTorch 2.8.0, Transformers 4.57.1, TRL 0.28.0, datasets 3.5.1, and accelerate 1.12.0.
+**Advantage measurement.** I [recorded the advantages](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/verifier_rl/booking_advantage_capture.py) before shuffling and checked that the same token sequences and advantages reached the loss. For rewards within a group, I independently computed
 
-| Setting | Recorded value |
-| --- | --- |
-| Starting model | Qwen2.5-Coder-1.5B-Instruct |
-| Training conditions / seeds | 3 / 4 |
-| Updates per run | 24 |
-| Learning rate | `1e-6`, constant |
-| Completions per group | 4 |
-| Maximum completion length | 512 tokens |
-| Temperature / top-p | 0.8 / 0.95 |
-| Repetition penalty | 1.05 |
-| Loss / reward scaling | `grpo` / `group` |
-| KL coefficient | `beta=0` |
-| Iterations per generated batch | 1 |
-| Optimizer / weight decay | AdamW / 0 |
-| Precision | FP32 model weights with BF16 autocast |
-| Per-device batch / gradient accumulation | 1 / 4 |
+$$
+A_i = \frac{r_i - \bar r}{s_r + 10^{-4}},
+$$
 
-Checkpoints were saved after every update; retention kept the last two full trainer states and separate model snapshots at updates 12 and 24. Thirty-one evaluation draws failed source extraction and remained in the denominator as failures; the other 2,017 had sandbox provenance. Repeated generated sources were retained as draws rather than treated as independent programs.
+where $s_r$ is the sample standard deviation of the four rewards. Across both [instrumented runs](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/reports/booking-advantages/README.md), every sign matched and the largest absolute difference was below $1.6 \times 10^{-7}$. I report the measured values.
 
-The numerical results come from the [completed booking-capacity study record](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/docs/booking_complete_study_record.md) (approximately 38 MiB). Final analysis used a 13.68 MiB compact result/provenance bundle and 19.20 MiB of targeted failure evidence, with model and optimizer checkpoints retained in Modal. That analysis required no new model calls or candidate execution.
-
+<span id="diagnose-the-update-not-just-the-loss-chart"></span>**Optimizer checks.** In the binary run, all eight constant-reward groups had zero gradient norm. The weights still changed on six of those steps, consistent with momentum from earlier updates. I discuss the distinction between a zero loss and a zero gradient in [Working through GRPO](/writing/working-through-grpo/#how-can-the-loss-be-zero-while-the-gradient-is-not).
 
 ## Reproduce the published numbers
 
-The [portable score table](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/reports/booking-blog/program_scores.csv), [source manifest](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/reports/booking-blog/source_manifest.json), and [analysis script](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/scripts/booking_publication.py) are included in the public repository. With Python 3.11 or later, the following uses the standard library to recompute the results:
+I pinned the [Verifier-RL revision](https://github.com/sujalsin/verifier-rl/tree/1235fb18afefbe96a41a4137acaada7d8b92586f) containing all three analyses. To reproduce them, use Python 3.11 or later with the standard library.
 
 ```bash
 git clone https://github.com/sujalsin/verifier-rl.git
 cd verifier-rl
-git checkout c698e7970f0e57729cd9c5142ee63002b1036fc8
-python3 scripts/booking_publication.py
+git checkout 1235fb18afefbe96a41a4137acaada7d8b92586f
+python3 -m scripts.booking_publication
+python3 -m scripts.booking_selection
+python3 -m scripts.booking_advantages
 ```
 
-The script verifies the score table's checksum and the fixed population of 2,048 draws, then writes the confusion counts, final outcomes, paired comparisons, and other descriptive analyses to `reports/booking-blog/analysis.json`. It runs offline after checkout, with no model loading, candidate execution, or cloud credentials.
-
-This reproduces the arithmetic from published saved scores. The [methods appendix](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/docs/booking_verifier_blog_methods.md) describes the additional archive checks and the boundary between portable analysis and full private-bundle validation. Model and optimizer checkpoints are outside this source checkout.
-
-Each question below links to the code or data I used to answer it.
-
-| Question | Source |
-| --- | --- |
-| How is the controlled repair specified? | [Experiment and repair](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/verifier_rl/booking_replication.py#L17-L88) |
-| How does execution produce a training reward? | [Program executor](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/verifier_rl/program_execution.py#L189-L311) and [validated reward adapter](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/verifier_rl/program_grading.py#L229-L269) |
-| How are retries kept from changing observations? | [Storage recovery](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/verifier_rl/program_storage.py) and [continuation tests](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/tests/test_program_storage.py#L39-L73) |
-| What happens when training restarts? | [Trainer recovery hooks](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/verifier_rl/grpo_recovery.py#L153-L209) and [recovery tests](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/tests/test_grpo_recovery.py) |
-| Where are the results and failure examples? | [Research report](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/docs/booking_replication_analysis.md), [failure catalog](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/reports/booking-replication/analysis.json), and [source-bound examples](https://github.com/sujalsin/verifier-rl/blob/c698e7970f0e57729cd9c5142ee63002b1036fc8/reports/booking-behavior/findings.json) |
-
-*For the algorithm behind the training loop, see [Working through GRPO](/writing/working-through-grpo/).*
+The scripts recompute the results from [saved evaluation scores](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/reports/booking-blog/program_scores.csv) and the [fractional](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/reports/booking-advantages/evidence.json) and [binary](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/reports/booking-advantages/binary/evidence.json) training records. They run offline after checkout, without loading the model or executing generated programs. The [methods appendix](https://github.com/sujalsin/verifier-rl/blob/1235fb18afefbe96a41a4137acaada7d8b92586f/docs/booking_verifier_blog_methods.md) describes the original study’s additional checks and the limits of the public evidence.
